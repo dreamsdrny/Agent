@@ -1,0 +1,4 @@
+# 方案 B: Web 界面 (python main.py --web)
+fastapi>=0.110
+uvicorn[standard]>=0.29
+edge-tts>=7.0

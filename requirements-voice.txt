@@ -1,0 +1,4 @@
+# 方案 A: CLI 语音模式 (python main.py --voice)
+sounddevice>=0.4.6
+numpy>=1.26
+edge-tts>=7.0

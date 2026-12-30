@@ -1,0 +1,7 @@
+# 电脑控制 (Computer Use: 鼠标键盘 / UIA元素树 / 截图 / 视觉)
+mss>=9.0
+pyautogui>=0.9.54
+pyperclip>=1.8
+uiautomation>=2.0
+keyboard>=0.13.5
+Pillow>=10.1

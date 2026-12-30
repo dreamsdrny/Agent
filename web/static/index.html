@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jarvis · 个人 AI 助手</title>
+<style>
+  :root {
+    --bg: #0b0f14; --panel: #111823; --panel2: #0e1520;
+    --border: #1e2a3a; --text: #d1d5db; --dim: #6b7280;
+    --cyan: #22d3ee; --green: #34d399; --yellow: #fbbf24; --red: #f87171;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--text); height: 100vh;
+    display: flex; flex-direction: column;
+    font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  header {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 20px; border-bottom: 1px solid var(--border); background: var(--panel2);
+  }
+  header h1 { font-size: 18px; letter-spacing: 4px; color: var(--cyan); font-weight: 600; }
+  #status {
+    font-size: 12px; padding: 3px 10px; border-radius: 999px;
+    border: 1px solid var(--border); color: var(--dim);
+  }
+  #status.listening { color: var(--green); border-color: var(--green); }
+  #status.thinking  { color: var(--yellow); border-color: var(--yellow); }
+  #status.speaking  { color: var(--cyan); border-color: var(--cyan); }
+  #status.offline   { color: var(--red); border-color: var(--red); }
+  header .spacer { flex: 1; }
+  select, button {
+    background: var(--panel); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer;
+  }
+  select:hover, button:hover { border-color: var(--cyan); }
+  #chat { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+  .msg { max-width: 78%; padding: 10px 14px; border-radius: 12px; line-height: 1.65; font-size: 14px; white-space: pre-wrap; word-break: break-word; }
+  .msg.user { align-self: flex-end; background: #164e63; border: 1px solid #155e75; }
+  .msg.assistant { align-self: flex-start; background: var(--panel); border: 1px solid var(--border); }
+  .msg.error { align-self: center; background: #3f1d1d; border: 1px solid var(--red); color: var(--red); font-size: 13px; }
+  .msg pre { background: #0a0f16; border: 1px solid var(--border); border-radius: 8px; padding: 10px; overflow-x: auto; margin: 6px 0; white-space: pre; }
+  .msg code { font-family: Consolas, monospace; font-size: 13px; }
+  .tool {
+    align-self: flex-start; font-size: 12px; color: var(--dim);
+    border-left: 2px solid var(--cyan); padding: 4px 10px; max-width: 78%;
+  }
+  .tool b { color: var(--cyan); font-weight: 600; }
+  .tool .ok { color: var(--green); } .tool .fail { color: var(--red); }
+  .tool details summary { cursor: pointer; }
+  .tool pre { white-space: pre-wrap; word-break: break-all; margin-top: 4px; color: #9ca3af; }
+  footer {
+    display: flex; gap: 10px; padding: 14px 20px;
+    border-top: 1px solid var(--border); background: var(--panel2); align-items: center;
+  }
+  #input {
+    flex: 1; background: var(--panel); border: 1px solid var(--border); color: var(--text);
+    border-radius: 10px; padding: 10px 14px; font-size: 14px; outline: none;
+  }
+  #input:focus { border-color: var(--cyan); }
+  #mic { font-size: 18px; padding: 8px 14px; border-radius: 10px; }
+  #mic.on { background: #164e63; border-color: var(--cyan); color: var(--cyan); animation: pulse 1.5s infinite; }
+  #mic:disabled { opacity: .4; cursor: not-allowed; }
+  @keyframes pulse { 50% { box-shadow: 0 0 12px rgba(34,211,238,.5); } }
+  #send { background: #164e63; border-color: #155e75; color: var(--cyan); font-weight: 600; }
+  /* 确认弹窗 */
+  #overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none;
+    align-items: center; justify-content: center; z-index: 10;
+  }
+  #overlay.show { display: flex; }
+  #confirm-box {
+    background: var(--panel); border: 1px solid var(--yellow); border-radius: 14px;
+    padding: 20px; width: min(560px, 90vw);
+  }
+  #confirm-box.danger { border-color: var(--red); }
+  #confirm-box h3 { font-size: 15px; margin-bottom: 10px; }
+  #confirm-box pre {
+    background: #0a0f16; border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px; max-height: 240px; overflow: auto; font-size: 12px;
+    white-space: pre-wrap; word-break: break-all; margin-bottom: 14px;
+  }
+  #confirm-box .btns { display: flex; gap: 10px; justify-content: flex-end; }
+  #btn-y { border-color: var(--green); color: var(--green); }
+  #btn-a { border-color: var(--cyan); color: var(--cyan); }
+  #btn-n { border-color: var(--red); color: var(--red); }
+  #toast {
+    position: fixed; top: 60px; left: 50%; transform: translateX(-50%);
+    background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 16px; font-size: 13px; display: none; z-index: 20;
+  }
+  .hint { align-self: center; color: var(--dim); font-size: 12px; text-align: center; line-height: 1.8; }
+</style>
+</head>
+<body>
+<header>
+  <h1>JARVIS</h1>
+  <span id="status" class="offline">连接中</span>
+  <div class="spacer"></div>
+  <label style="font-size:12px;color:var(--dim)">朗读
+    <select id="tts-mode">
+      <option value="browser">浏览器音色</option>
+      <option value="server">晓晓 (edge-tts)</option>
+      <option value="off">关闭</option>
+    </select>
+  </label>
+  <button id="clear" title="清空对话历史">🗑 清空</button>
+</header>
+
+<div id="chat">
+  <div class="hint">
+    输入文字或点击 🎤 说话（推荐 Edge 浏览器，中文识别国内可用）<br>
+    试试：「看看当前目录有什么文件」「写个词频统计脚本并运行」
+  </div>
+</div>
+
+<footer>
+  <button id="mic" title="点击开始/停止语音输入">🎤</button>
+  <input id="input" placeholder="输入指令，回车发送…" autocomplete="off">
+  <button id="send">发送</button>
+</footer>
+
+<div id="overlay">
+  <div id="confirm-box">
+    <h3 id="confirm-title"></h3>
+    <pre id="confirm-args"></pre>
+    <div class="btns">
+      <button id="btn-y">✔ 允许一次</button>
+      <button id="btn-a">♾ 始终允许</button>
+      <button id="btn-n">✘ 拒绝</button>
+    </div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const chat = $("chat"), input = $("input"), statusEl = $("status");
+const RISK = { read: "🟢 只读", write: "🟡 写入", danger: "🔴 危险" };
+
+/* ---------- 状态 ---------- */
+let ws = null, busy = false, speaking = false;
+let micOn = false, rec = null, currentAudio = null;
+let assistantEl = null, assistantRaw = "";
+
+function setStatus(s, label) { statusEl.className = s; statusEl.textContent = label; }
+function toast(msg, ms = 2500) {
+  const t = $("toast"); t.textContent = msg; t.style.display = "block";
+  clearTimeout(t._h); t._h = setTimeout(() => t.style.display = "none", ms);
+}
+function scrollBottom() { chat.scrollTop = chat.scrollHeight; }
+
+/* ---------- 简易 Markdown 渲染 (先转义再格式化) ---------- */
+function esc(s) { return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+function renderMd(raw) {
+  let s = esc(raw);
+  s = s.replace(/```(\w*)\n?([\s\S]*?)```/g, (_, lang, code) => `<pre><code>${code}</code></pre>`);
+  s = s.replace(/`([^`\n]+)`/g, "<code>$1</code>");
+  s = s.replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>");
+  return s;
+}
+
+/* ---------- 消息渲染 ---------- */
+function addUser(text) {
+  const el = document.createElement("div");
+  el.className = "msg user"; el.textContent = text;
+  chat.appendChild(el); scrollBottom();
+}
+function appendText(delta) {
+  if (!assistantEl) {
+    assistantEl = document.createElement("div");
+    assistantEl.className = "msg assistant";
+    chat.appendChild(assistantEl); assistantRaw = "";
+  }
+  assistantRaw += delta;
+  assistantEl.innerHTML = renderMd(assistantRaw);
+  scrollBottom();
+}
+function finalizeAssistant() { assistantEl = null; assistantRaw = ""; }
+function addTool(name, args) {
+  finalizeAssistant();
+  const el = document.createElement("div");
+  el.className = "tool";
+  const brief = JSON.stringify(args);
+  el.innerHTML = `🔧 <b>${esc(name)}</b> <details><summary>${esc(brief.slice(0, 120))}${brief.length > 120 ? "…" : ""}</summary><pre>${esc(JSON.stringify(args, null, 2))}</pre></details>`;
+  chat.appendChild(el); scrollBottom();
+}
+function addToolResult(name, ok, preview) {
+  const el = document.createElement("div");
+  el.className = "tool";
+  el.innerHTML = `<span class="${ok ? "ok" : "fail"}">${ok ? "✔" : "✘"} ${esc(name)}</span> → ${esc(preview.slice(0, 160))}${preview.length > 160 ? "…" : ""}`;
+  chat.appendChild(el); scrollBottom();
+}
+function addError(msg) {
+  finalizeAssistant();
+  const el = document.createElement("div");
+  el.className = "msg error"; el.textContent = msg;
+  chat.appendChild(el); scrollBottom();
+}
+
+/* ---------- WebSocket ---------- */
+function connect() {
+  ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.onopen = () => setStatus("", "空闲");
+  ws.onclose = () => { setStatus("offline", "已断开"); setTimeout(connect, 2000); };
+  ws.onerror = () => ws.close();
+  ws.onmessage = e => handle(JSON.parse(e.data));
+}
+function send(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+
+function handle(m) {
+  switch (m.type) {
+    case "ready": setStatus("", "空闲"); break;
+    case "text": appendText(m.delta); break;
+    case "tool_call": addTool(m.name, m.args); break;
+    case "tool_result": addToolResult(m.name, m.ok, m.preview); break;
+    case "confirm": showConfirm(m); break;
+    case "done":
+      finalizeAssistant(); busy = false;
+      setStatus("", "空闲");
+      if (m.answer) speak(m.answer);
+      break;
+    case "cleared": chat.innerHTML = ""; toast("对话已清空"); break;
+    case "error": addError(m.message); busy = false; setStatus("", "空闲"); break;
+  }
+}
+
+function sendUser(text) {
+  text = text.trim();
+  if (!text) return;
+  if (busy) { toast("任务执行中，请稍候"); return; }
+  stopSpeech();
+  addUser(text);
+  busy = true; setStatus("thinking", "思考中");
+  send({ type: "user", text });
+}
+
+/* ---------- 安全确认弹窗 ---------- */
+let confirmId = null;
+function showConfirm(m) {
+  confirmId = m.id;
+  const box = $("confirm-box");
+  box.className = m.risk === "danger" ? "danger" : "";
+  $("confirm-title").textContent = `${RISK[m.risk] || m.risk} 操作确认：${m.name}`;
+  $("confirm-args").textContent = JSON.stringify(m.args, null, 2);
+  $("overlay").classList.add("show");
+}
+function answerConfirm(choice) {
+  send({ type: "confirm_response", id: confirmId, choice });
+  $("overlay").classList.remove("show"); confirmId = null;
+}
+$("btn-y").onclick = () => answerConfirm("y");
+$("btn-a").onclick = () => answerConfirm("a");
+$("btn-n").onclick = () => answerConfirm("n");
+
+/* ---------- TTS ---------- */
+function stripForSpeech(text) {
+  return text.replace(/```[\s\S]*?```/g, "（代码略，详见屏幕）")
+    .replace(/`([^`]*)`/g, "$1")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[#*_>|]/g, "").trim().slice(0, 1500);
+}
+function stopSpeech() {
+  try { speechSynthesis.cancel(); } catch {}
+  if (currentAudio) { currentAudio.pause(); currentAudio = null; }
+  speaking = false;
+}
+function speak(text) {
+  const mode = $("tts-mode").value;
+  const plain = stripForSpeech(text);
+  if (mode === "off" || !plain) { afterSpeech(); return; }
+  speaking = true; setStatus("speaking", "朗读中");
+  pauseRec();  // 朗读时暂停收音, 防止把自己的声音录进去
+  if (mode === "browser") {
+    const u = new SpeechSynthesisUtterance(plain);
+    u.lang = "zh-CN";
+    const v = speechSynthesis.getVoices().find(v => v.lang.startsWith("zh"));
+    if (v) u.voice = v;
+    u.onend = u.onerror = () => { speaking = false; afterSpeech(); };
+    speechSynthesis.speak(u);
+  } else {
+    fetch(`/api/tts?text=${encodeURIComponent(plain)}`)
+      .then(r => { if (!r.ok) throw new Error("TTS 服务失败"); return r.blob(); })
+      .then(blob => {
+        currentAudio = new Audio(URL.createObjectURL(blob));
+        currentAudio.onended = currentAudio.onerror = () => { speaking = false; currentAudio = null; afterSpeech(); };
+        return currentAudio.play();
+      })
+      .catch(() => { speaking = false; afterSpeech(); toast("朗读失败，已跳过"); });
+  }
+}
+function afterSpeech() {
+  if (!busy) setStatus("", "空闲");
+  if (micOn) resumeRec();
+}
+
+/* ---------- ASR: 浏览器 Web Speech API ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (!SR) {
+  $("mic").disabled = true;
+  $("mic").title = "此浏览器不支持语音识别，请使用 Edge 或 Chrome";
+}
+function buildRec() {
+  const r = new SR();
+  r.lang = "zh-CN"; r.interimResults = true; r.continuous = false;
+  r.onstart = () => { stopSpeech(); setStatus("listening", "聆听中"); };
+  r.onresult = e => {
+    let interim = "", final = "";
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const t = e.results[i][0].transcript;
+      if (e.results[i].isFinal) final += t; else interim += t;
+    }
+    input.value = final || interim;
+    if (final) { input.value = ""; sendUser(final); }
+  };
+  r.onerror = e => {
+    if (e.error === "not-allowed") { micOn = false; updateMic(); toast("麦克风权限被拒绝"); }
+    else if (e.error !== "no-speech" && e.error !== "aborted") toast("识别错误: " + e.error);
+  };
+  r.onend = () => { if (micOn && !speaking && !busy) { try { r.start(); } catch {} } else if (!speaking) setStatus("", "空闲"); };
+  return r;
+}
+function pauseRec() { if (rec) { try { rec.stop(); } catch {} } }
+function resumeRec() { if (micOn && rec && !speaking) { try { rec.start(); } catch {} } }
+function updateMic() { $("mic").classList.toggle("on", micOn); }
+$("mic").onclick = () => {
+  if (!SR) return;
+  micOn = !micOn; updateMic();
+  if (micOn) { rec = rec || buildRec(); try { rec.start(); } catch {} }
+  else { pauseRec(); setStatus("", "空闲"); }
+};
+
+/* ---------- 输入区 ---------- */
+$("send").onclick = () => { sendUser(input.value); input.value = ""; };
+input.addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.isComposing) { sendUser(input.value); input.value = ""; }
+});
+$("clear").onclick = () => { if (!busy) send({ type: "clear" }); else toast("任务执行中"); };
+speechSynthesis?.getVoices();  // 预加载音色列表
+
+connect();
+</script>
+</body>
+</html>
