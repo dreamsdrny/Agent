@@ -21,21 +21,25 @@ _ALWAYS = ["始终", "一直", "都允许", "每次", "always"]
 def _action_summary(tool_name: str, args: dict) -> str:
     """把工具动作转成适合朗读的简短描述。"""
     a = args or {}
-    if tool_name == "delete_file":
-        return f"删除文件 {a.get('path', '')}"
-    if tool_name == "run_command":
-        return f"执行命令 {str(a.get('command', ''))[:60]}"
-    if tool_name == "run_python":
-        return "运行一段 Python 代码"
-    if tool_name == "write_file":
-        return f"写入文件 {a.get('path', '')}"
-    if tool_name == "move_files":
-        return f"移动 {len(a.get('paths', []))} 个文件到 {a.get('destination', '')}"
-    if tool_name in ("click", "click_element", "type_text", "hotkey", "press_key", "scroll", "drag"):
+    
+    # 定义各个工具的解析规则 (Key: 工具名, Value: 处理函数)
+    handlers = {
+        "delete_file": lambda: f"删除文件 {a.get('path') or '未知路径'}",
+        "run_command": lambda: f"执行命令 {str(a.get('command') or '')[:60]}",
+        "run_python": lambda: "运行一段 Python 代码",
+        "write_file": lambda: f"写入文件 {a.get('path') or '未知路径'}",
+        "move_files": lambda: f"移动 {len(a.get('paths') or [])} 个文件到 {a.get('destination') or '未知位置'}",
+        "organize_files": lambda: f"整理文件夹 {a.get('directory') or '未知目录'}",
+    }
+
+    # 处理鼠标键盘类操作的集合
+    ui_actions = {"click", "click_element", "type_text", "hotkey", "press_key", "scroll", "drag"}
+    if tool_name in ui_actions:
         return f"操作鼠标键盘 ({tool_name})"
-    if tool_name == "organize_files":
-        return f"整理文件夹 {a.get('directory', '')}"
-    return f"{tool_name} 操作"
+
+    # 查找对应的处理函数，找不到则使用默认兜底逻辑
+    handler = handlers.get(tool_name)
+    return handler() if handler else f"{tool_name} 操作"
 
 
 class VoiceChannel(ConfirmChannel):
